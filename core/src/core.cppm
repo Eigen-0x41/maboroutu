@@ -66,6 +66,32 @@ static_assert(contains_duplicate<char, short, int, short>, "duplicate");
 static_assert(contains_duplicate<int, short, int, short>, "duplicate");
 static_assert(not contains_duplicate<char, short, int, int &>, "not duplicate");
 
+export template <class... Args> struct local_typeid {
+ private:
+   template <class T, class Cmp, class... LocArgs>
+   static consteval auto cmp() -> size_t {
+      if constexpr (!std::is_same_v<T, Cmp>) {
+         return cmp<T, LocArgs...>();
+      }
+      return size() - sizeof...(LocArgs);
+   }
+   template <class T> static consteval auto cmp() -> size_t {
+      static_assert(false, "is not entry type!");
+      return 0; // unreachable: static_assert(false) always fires first
+   }
+
+ public:
+   static consteval auto size() -> size_t { return sizeof...(Args); }
+
+   template <class T> static consteval auto value() -> size_t {
+      return cmp<T, Args..., void>();
+   }
+   template <class T>
+   static consteval auto value(T const & /*unused*/) -> size_t {
+      return cmp<T, Args..., void>();
+   }
+};
+
 export template <class EnumT, EnumT EnumV>
    requires std::is_enum_v<EnumT>
 struct in_place_tag {

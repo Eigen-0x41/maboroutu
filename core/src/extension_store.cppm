@@ -6,34 +6,9 @@ module;
 #include <utility>
 #include <variant>
 export module maboroutu.extension_store;
+import maboroutu.core;
 
 namespace maboroutu {
-
-template <class... Args> struct local_typeid {
- private:
-   template <class T, class Cmp, class... LocArgs>
-   static consteval auto cmp() -> size_t {
-      if constexpr (!std::is_same_v<T, Cmp>) {
-         return cmp<T, LocArgs...>();
-      }
-      return size() - sizeof...(LocArgs);
-   }
-   template <class T> static consteval auto cmp() -> size_t {
-      static_assert(false, "is not entry type!");
-      return 0; // unreachable: static_assert(false) always fires first
-   }
-
- public:
-   static consteval auto size() -> size_t { return sizeof...(Args); }
-
-   template <class T> static consteval auto value() -> size_t {
-      return cmp<T, Args..., void>();
-   }
-   template <class T>
-   static consteval auto value(T const & /*unused*/) -> size_t {
-      return cmp<T, Args..., void>();
-   }
-};
 
 // [[extension_store]]
 export template <class... Types> class extension_store {
