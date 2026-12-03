@@ -196,7 +196,7 @@ class basic_slot_list {
             return true;
          }
          for (index_type current = _head_link->next; current != npos;
-              current = container[current].link.next) {
+              current = container[current].slot_list_link.next) {
             if (current == _index) {
                return true;
             }
@@ -213,7 +213,7 @@ class basic_slot_list {
                   index_type index) noexcept
           : _head_link(head_link), _index(index),
             _node((index == npos) ? nullptr : &container[index]),
-            _link((_node == nullptr) ? head_link : &_node->link) {
+            _link((_node == nullptr) ? head_link : &_node->slot_list_link) {
          assert(_head_link == nullptr || _is_member(container));
       }
       ~node_handle() = default;
@@ -347,8 +347,10 @@ class basic_slot_list {
          return;
       }
       for (size_type index = 0; index < count; index++) {
-         _container[index].link.next = (index + 1 < count) ? index + 1 : npos;
-         _container[index].link.prev = (index == 0) ? npos : index - 1;
+         _container[index].slot_list_link.next =
+             (index + 1 < count) ? index + 1 : npos;
+         _container[index].slot_list_link.prev =
+             (index == 0) ? npos : index - 1;
       }
 
       ilink_type &erased = _node_heads[id::template value<erased_eindex>()];
