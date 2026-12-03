@@ -13,6 +13,7 @@ module;
 #include <utility>
 export module maboroutu.slot_list;
 import maboroutu.core;
+import maboroutu.index_link;
 
 /* NOTE:
  * eindex:
@@ -34,14 +35,9 @@ concept has_emplace_back = requires(T &container, Args &&...args) {
 };
 
 template <class T>
-concept ilinkable = requires(T &link) {
-   requires std::unsigned_integral<std::remove_cvref_t<decltype(link.next)>>;
-   requires std::unsigned_integral<std::remove_cvref_t<decltype(link.prev)>>;
-};
-template <class T>
-concept ilink_nodable = requires(T &node) {
-   typename T::link_type;
-   requires ilinkable<std::remove_cvref_t<decltype(node.link)>>;
+concept slot_list_nodable = requires(T &node) {
+   requires ilink_nodable<T>;
+   requires ilinkable<std::remove_cvref_t<decltype(node.slot_list_link)>>;
 };
 
 // [[slot_list_iterator]]
@@ -85,7 +81,7 @@ class slot_list_iterator {
    ~slot_list_iterator() = default;
 
    auto operator++() noexcept -> slot_list_iterator & {
-      _index = _data->_container[_index].link.next;
+      _index = _data->_container[_index].slot_list_link.next;
       return *this;
    }
    auto operator++(int) noexcept -> slot_list_iterator {
@@ -100,7 +96,7 @@ class slot_list_iterator {
          _index =
              _data->_node_heads[DependT::id::template value<EIndex>()].prev;
       } else {
-         _index = _data->_container[_index].link.prev;
+         _index = _data->_container[_index].slot_list_link.prev;
       }
       return *this;
    }
@@ -170,14 +166,13 @@ class basic_slot_list {
    enum class erased_eindex : size_type {};
    using id = local_typeid<default_eindex, Args..., erased_eindex>;
 
-   struct link_type {
-      std::size_t next;
-      std::size_t prev;
-   };
    struct node_type {
+      using ilink_type = ilink_type;
+
       std::optional<value_type> value;
-      link_type link;
+      ilink_type slot_list_link;
    };
+   static_assert(slot_list_nodable<node_type>, "is slot_list node.");
    using container_type = ContainerMaker::template type<node_type>;
 
    // [[node_handle]]
@@ -259,7 +254,7 @@ class basic_slot_list {
          return node_handle(container, _head_link, link().prev);
       }
 
-      [[nodiscard]] auto unlink(container_type &container) noexcept
+      [[nodiscard]] auto unlinking(container_type &container) noexcept
           -> std::optional<index_type> {
          if (!is_linked() || is_npos()) [[unlikely]] {
             return std::nullopt;
@@ -279,8 +274,8 @@ class basic_slot_list {
       }
 
       // `insert`を、このノードの直前に接続する。
-      [[nodiscard]] auto link(container_type &container,
-                              node_handle &insert) noexcept -> bool {
+      [[nodiscard]] auto linking(container_type &container,
+                                 node_handle &insert) noexcept -> bool {
          if (insert.is_linked() || insert.is_npos() ||
              insert.get_index() == get_index()) [[unlikely]] {
             return false;
@@ -310,18 +305,18 @@ class basic_slot_list {
    /*--:  *IMPLIMENT_FIELD*/
 
    template <class LocEIndex>
-   auto _get_front_index() const noexcept -> size_type {
+   [[nodiscard]] auto _get_front_index() const noexcept -> size_type {
       return _node_heads[id::template value<LocEIndex>()].next;
    }
    template <class LocEIndex>
-   auto _get_back_index() const noexcept -> size_type {
+   [[nodiscard]] auto _get_back_index() const noexcept -> size_type {
       return _node_heads[id::template value<LocEIndex>()].prev;
    }
 
    // eindex をスロット番号へ変換する。eindex の基底型の最大値は npos を表す。
    // (基底型が size_type の場合は npos と同じ値になり、変換は恒等になる。)
    template <class LocEIndex>
-   static constexpr auto _to_index(LocEIndex eindex) noexcept -> size_type {
+   static constexpr auto to_index(LocEIndex eindex) noexcept -> size_type {
       using underlying = std::underlying_type_t<LocEIndex>;
       auto const value = static_cast<underlying>(eindex);
       return (value == std::numeric_limits<underlying>::max())
@@ -337,7 +332,7 @@ class basic_slot_list {
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto _get_node(LocEIndex index) noexcept -> node_handle {
-      return _get_node<LocEIndex>(_to_index(index));
+      return _get_node<LocEIndex>(to_index(index));
    }
 
    // 全リストの先頭・末尾を空にし、全ノードを erased リストへ接続する。
@@ -391,7 +386,7 @@ class basic_slot_list {
       assert(!position.value());
       auto end_handle = _get_node<erased_eindex>(npos);
 
-      [[maybe_unused]] bool status = end_handle.link(_container, position);
+      [[maybe_unused]] bool status = end_handle.linking(_container, position);
       assert(status);
    }
 
@@ -405,12 +400,12 @@ class basic_slot_list {
 
       target->value().emplace(std::forward<LocArgs>(args)...);
 
-      [[maybe_unused]] auto unlink_status = target->unlink(_container);
+      [[maybe_unused]] auto unlink_status = target->unlinking(_container);
       assert(unlink_status != std::nullopt);
 
       auto position_handle = _get_node<LocEIndex>(position);
       [[maybe_unused]] bool link_status =
-          position_handle.link(_container, *target);
+          position_handle.linking(_container, *target);
       assert(link_status);
 
       _sizes[id::template value<LocEIndex>()]++;
@@ -533,11 +528,11 @@ class basic_slot_list {
    // `position`の直前に挿入する。`position`が`npos`の場合は末尾に追加する。
    template <class LocEIndex = default_eindex>
    auto insert(LocEIndex position, value_type const &value) -> LocEIndex {
-      return _emplace_before<LocEIndex>(_to_index(position), value);
+      return _emplace_before<LocEIndex>(to_index(position), value);
    }
    template <class LocEIndex = default_eindex, class... LocArgs>
    auto emplace(LocEIndex position, LocArgs &&...args) -> LocEIndex {
-      return _emplace_before<LocEIndex>(_to_index(position),
+      return _emplace_before<LocEIndex>(to_index(position),
                                         std::forward<LocArgs>(args)...);
    }
    // 次の要素の eindex を返す。`position`は有効な要素であること(`npos`は不可)。
@@ -547,7 +542,7 @@ class basic_slot_list {
       assert(!target.is_npos());
 
       target.value().reset();
-      auto ret_value = target.unlink(_container);
+      auto ret_value = target.unlinking(_container);
       assert(ret_value != std::nullopt);
       _node_deallocation(target);
 
@@ -574,9 +569,9 @@ class basic_slot_list {
       node_handle to_handle = _get_node(to_position);
       node_handle from_handle = _get_node(from_position);
 
-      auto unlink_status = from_handle.unlink(_container);
+      auto unlink_status = from_handle.unlinking(_container);
       assert(unlink_status != std::nullopt);
-      auto link_status = to_handle.link(_container, from_handle);
+      auto link_status = to_handle.linking(_container, from_handle);
       assert(link_status);
 
       _sizes[id::template value<ToEIndex>()]++;
@@ -601,12 +596,12 @@ class basic_slot_list {
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto operator[](LocEIndex position) -> value_type & {
-      return operator[](_to_index(position));
+      return operator[](to_index(position));
    }
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto operator[](LocEIndex position) const -> value_type const & {
-      return operator[](_to_index(position));
+      return operator[](to_index(position));
    }
 
    auto operator=(basic_slot_list const &other) -> basic_slot_list & = default;
