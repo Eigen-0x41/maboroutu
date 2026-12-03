@@ -371,7 +371,7 @@ class basic_slot_list {
       if constexpr (has_push_back<container_type>) {
          _container.push_back({
              .value = std::nullopt,
-             .link{
+             .slot_list_link{
                  .next = npos,
                  .prev = npos,
              },
