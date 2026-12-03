@@ -87,7 +87,8 @@ export template <class... Args> struct local_typeid {
       return cmp<T, Args..., void>();
    }
    template <class T>
-   static consteval auto value(T const & /*unused*/) -> size_t {
+   static consteval auto value([[maybe_unused]] T const & /*unused*/)
+       -> size_t {
       return cmp<T, Args..., void>();
    }
 };
