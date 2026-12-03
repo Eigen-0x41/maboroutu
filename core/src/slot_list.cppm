@@ -11,7 +11,7 @@ module;
 #include <tuple>
 #include <type_traits>
 #include <utility>
-export module maboroutu.flat_list;
+export module maboroutu.slot_list;
 import maboroutu.core;
 
 /* NOTE:
@@ -44,10 +44,10 @@ concept ilink_nodable = requires(T &node) {
    requires ilinkable<std::remove_cvref_t<decltype(node.link)>>;
 };
 
-// [[flat_map_iterator]]
+// [[slot_list_iterator]]
 // [[std::bidirectional_iterator_tag]]
 template <class DependT, class EIndex, class T, bool IsConst>
-class flat_map_iterator {
+class slot_list_iterator {
  public:
    using iterator_concept = std::bidirectional_iterator_tag;
    using difference_type = std::ptrdiff_t;
@@ -58,10 +58,10 @@ class flat_map_iterator {
 
  protected:
  private:
-   using alt_const_self_type = flat_map_iterator<DependT, EIndex, T, !IsConst>;
+   using alt_const_self_type = slot_list_iterator<DependT, EIndex, T, !IsConst>;
    friend alt_const_self_type;
 
-   using self_type = flat_map_iterator;
+   using self_type = slot_list_iterator;
    using depend_type =
        typename std::conditional_t<IsConst, DependT const, DependT>;
 
@@ -71,30 +71,30 @@ class flat_map_iterator {
    std::size_t _index = DependT::npos;
 
    /*--:  *IMPLIMENT_FIELD*/
-   flat_map_iterator(depend_type *data, std::size_t index)
+   slot_list_iterator(depend_type *data, std::size_t index)
        : _data(data), _index(index) {}
 
  protected:
  public:
-   flat_map_iterator() = default;
-   flat_map_iterator(flat_map_iterator const &other) = default;
-   flat_map_iterator(flat_map_iterator &&other) = default;
-   flat_map_iterator(alt_const_self_type const &other)
+   slot_list_iterator() = default;
+   slot_list_iterator(slot_list_iterator const &other) = default;
+   slot_list_iterator(slot_list_iterator &&other) = default;
+   slot_list_iterator(alt_const_self_type const &other)
       requires IsConst
        : _data(other._data), _index(other._index) {}
-   ~flat_map_iterator() = default;
+   ~slot_list_iterator() = default;
 
-   auto operator++() noexcept -> flat_map_iterator & {
+   auto operator++() noexcept -> slot_list_iterator & {
       _index = _data->_container[_index].link.next;
       return *this;
    }
-   auto operator++(int) noexcept -> flat_map_iterator {
+   auto operator++(int) noexcept -> slot_list_iterator {
       auto ret_value = *this;
       operator++();
       return ret_value;
    }
 
-   auto operator--() noexcept -> flat_map_iterator & {
+   auto operator--() noexcept -> slot_list_iterator & {
       if (_index == DependT::npos) {
          // end() からの後退: リストの末尾要素へ。
          _index =
@@ -104,7 +104,7 @@ class flat_map_iterator {
       }
       return *this;
    }
-   auto operator--(int) noexcept -> flat_map_iterator {
+   auto operator--(int) noexcept -> slot_list_iterator {
       auto ret_value = *this;
       operator--();
       return ret_value;
@@ -120,19 +120,19 @@ class flat_map_iterator {
       return std::addressof(operator*());
    }
 
-   friend auto operator==(flat_map_iterator const &lhs,
-                          flat_map_iterator const &rhs) noexcept -> bool {
+   friend auto operator==(slot_list_iterator const &lhs,
+                          slot_list_iterator const &rhs) noexcept -> bool {
       return (lhs._data == rhs._data) && (lhs._index == rhs._index);
    }
-   auto operator=(flat_map_iterator const &other)
-       -> flat_map_iterator & = default;
-   auto operator=(flat_map_iterator &&other) -> flat_map_iterator & = default;
+   auto operator=(slot_list_iterator const &other)
+       -> slot_list_iterator & = default;
+   auto operator=(slot_list_iterator &&other) -> slot_list_iterator & = default;
 };
 
-// [[basic_flat_list]]
+// [[basic_slot_list]]
 export template <class T, class ContainerMaker, class... Args>
    requires(std::unsigned_integral<std::underlying_type_t<Args>> && ...)
-class basic_flat_list {
+class basic_slot_list {
  public: /*STRUCT_FIELD*/
    using value_type = T;
    using reference = value_type &;
@@ -141,10 +141,10 @@ class basic_flat_list {
    using difference_type = std::ptrdiff_t;
    template <class LocEIndex>
    using iterator =
-       flat_map_iterator<basic_flat_list, LocEIndex, value_type, false>;
+       slot_list_iterator<basic_slot_list, LocEIndex, value_type, false>;
    template <class LocEIndex>
    using const_iterator =
-       flat_map_iterator<basic_flat_list, LocEIndex, value_type, true>;
+       slot_list_iterator<basic_slot_list, LocEIndex, value_type, true>;
    template <class LocEIndex>
    using reverse_iterator = std::reverse_iterator<iterator<LocEIndex>>;
    template <class LocEIndex>
@@ -163,9 +163,9 @@ class basic_flat_list {
 
  protected:
  private:
-   using self_type = basic_flat_list;
+   using self_type = basic_slot_list;
 
-   template <class, class, class, bool> friend class flat_map_iterator;
+   template <class, class, class, bool> friend class slot_list_iterator;
 
    enum class erased_eindex : size_type {};
    using id = local_typeid<default_eindex, Args..., erased_eindex>;
@@ -318,6 +318,17 @@ class basic_flat_list {
       return _node_heads[id::template value<LocEIndex>()].prev;
    }
 
+   // eindex をスロット番号へ変換する。eindex の基底型の最大値は npos を表す。
+   // (基底型が size_type の場合は npos と同じ値になり、変換は恒等になる。)
+   template <class LocEIndex>
+   static constexpr auto _to_index(LocEIndex eindex) noexcept -> size_type {
+      using underlying = std::underlying_type_t<LocEIndex>;
+      auto const value = static_cast<underlying>(eindex);
+      return (value == std::numeric_limits<underlying>::max())
+                 ? npos
+                 : static_cast<size_type>(value);
+   }
+
    template <class LocEIndex>
    auto _get_node(size_type index) noexcept -> node_handle {
       return node_handle(_container,
@@ -326,7 +337,7 @@ class basic_flat_list {
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto _get_node(LocEIndex index) noexcept -> node_handle {
-      return _get_node<LocEIndex>(static_cast<size_type>(index));
+      return _get_node<LocEIndex>(_to_index(index));
    }
 
    // 全リストの先頭・末尾を空にし、全ノードを erased リストへ接続する。
@@ -410,10 +421,10 @@ class basic_flat_list {
 
  protected:
  public:
-   basic_flat_list() { _init_links(); }
-   basic_flat_list(basic_flat_list const &) = default;
-   basic_flat_list(basic_flat_list &&) = default;
-   ~basic_flat_list() = default;
+   basic_slot_list() { _init_links(); }
+   basic_slot_list(basic_slot_list const &) = default;
+   basic_slot_list(basic_slot_list &&) = default;
+   ~basic_slot_list() = default;
 
    // NOTE: iterator
    template <class LocEIndex = default_eindex>
@@ -522,12 +533,11 @@ class basic_flat_list {
    // `position`の直前に挿入する。`position`が`npos`の場合は末尾に追加する。
    template <class LocEIndex = default_eindex>
    auto insert(LocEIndex position, value_type const &value) -> LocEIndex {
-      return _emplace_before<LocEIndex>(static_cast<size_type>(position),
-                                        value);
+      return _emplace_before<LocEIndex>(_to_index(position), value);
    }
    template <class LocEIndex = default_eindex, class... LocArgs>
    auto emplace(LocEIndex position, LocArgs &&...args) -> LocEIndex {
-      return _emplace_before<LocEIndex>(static_cast<size_type>(position),
+      return _emplace_before<LocEIndex>(_to_index(position),
                                         std::forward<LocArgs>(args)...);
    }
    // 次の要素の eindex を返す。`position`は有効な要素であること(`npos`は不可)。
@@ -591,22 +601,22 @@ class basic_flat_list {
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto operator[](LocEIndex position) -> value_type & {
-      return operator[](static_cast<size_type>(position));
+      return operator[](_to_index(position));
    }
    template <class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto operator[](LocEIndex position) const -> value_type const & {
-      return operator[](static_cast<size_type>(position));
+      return operator[](_to_index(position));
    }
 
-   auto operator=(basic_flat_list const &other) -> basic_flat_list & = default;
-   auto operator=(basic_flat_list &&other) -> basic_flat_list & = default;
+   auto operator=(basic_slot_list const &other) -> basic_slot_list & = default;
+   auto operator=(basic_slot_list &&other) -> basic_slot_list & = default;
 };
 
 template <std::size_t SizeV> struct make_array {
    template <class T> using type = typename std::array<T, SizeV>;
 };
 export template <class T, std::size_t SizeV, class... EIndexes>
-using inplace_flat_list = basic_flat_list<T, make_array<SizeV>, EIndexes...>;
+using inplace_slot_list = basic_slot_list<T, make_array<SizeV>, EIndexes...>;
 
 } // namespace maboroutu
