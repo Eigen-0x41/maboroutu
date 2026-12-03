@@ -185,10 +185,10 @@ class basic_slot_list {
     private:
       using self_type = node_handle;
       /*--:  *IMPLIMENT_FIELD*/
-      link_type *_head_link;
+      ilink_type *_head_link;
       index_type _index;
       node_type *_node;
-      link_type *_link;
+      ilink_type *_link;
 
       [[nodiscard]] auto _is_member(container_type &container) const noexcept
           -> bool {
@@ -209,7 +209,7 @@ class basic_slot_list {
       node_handle() = delete;
       node_handle(node_handle const &) = default;
       node_handle(node_handle &&) = default;
-      node_handle(container_type &container, link_type *head_link,
+      node_handle(container_type &container, ilink_type *head_link,
                   index_type index) noexcept
           : _head_link(head_link), _index(index),
             _node((index == npos) ? nullptr : &container[index]),
@@ -227,12 +227,12 @@ class basic_slot_list {
          return _node->value;
       }
 
-      auto link() noexcept -> link_type & {
+      auto link() noexcept -> ilink_type & {
          assert(_link != nullptr);
          return *_link;
       }
 
-      auto head_link() noexcept -> link_type & {
+      auto head_link() noexcept -> ilink_type & {
          assert(_head_link != nullptr);
          return *_head_link;
       }
@@ -299,7 +299,7 @@ class basic_slot_list {
    };
 
    container_type _container{};
-   std::array<link_type, id::size()> _node_heads{};
+   std::array<ilink_type, id::size()> _node_heads{};
    std::array<size_type, id::size() - 1> _sizes{};
    size_type _size{};
    /*--:  *IMPLIMENT_FIELD*/
@@ -337,7 +337,7 @@ class basic_slot_list {
 
    // 全リストの先頭・末尾を空にし、全ノードを erased リストへ接続する。
    auto _init_links() noexcept -> void {
-      for (link_type &head : _node_heads) {
+      for (ilink_type &head : _node_heads) {
          head.next = npos;
          head.prev = npos;
       }
@@ -351,7 +351,7 @@ class basic_slot_list {
          _container[index].link.prev = (index == 0) ? npos : index - 1;
       }
 
-      link_type &erased = _node_heads[id::template value<erased_eindex>()];
+      ilink_type &erased = _node_heads[id::template value<erased_eindex>()];
       erased.next = 0;
       erased.prev = count - 1;
    }
