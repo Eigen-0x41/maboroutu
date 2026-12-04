@@ -120,18 +120,18 @@ class basic_slot_list {
    using const_reference = const value_type &;
    using size_type = std::size_t;
    using difference_type = std::ptrdiff_t;
-   template <class LocEIndex>
+   enum class default_eindex : size_type {};
+   template <class LocEIndex = default_eindex>
    using iterator =
        slot_list_iterator<basic_slot_list, LocEIndex, value_type, false>;
-   template <class LocEIndex>
+   template <class LocEIndex = default_eindex>
    using const_iterator =
        slot_list_iterator<basic_slot_list, LocEIndex, value_type, true>;
-   template <class LocEIndex>
+   template <class LocEIndex = default_eindex>
    using reverse_iterator = std::reverse_iterator<iterator<LocEIndex>>;
-   template <class LocEIndex>
+   template <class LocEIndex = default_eindex>
    using const_reverse_iterator =
        std::reverse_iterator<const_iterator<LocEIndex>>;
-   enum class default_eindex : size_type {};
 
    template <class EIndex>
    struct is_valid_index
@@ -402,5 +402,30 @@ template <std::size_t SizeV> struct make_array {
 };
 export template <class T, std::size_t SizeV, class... EIndexes>
 using inplace_slot_list = basic_slot_list<T, make_array<SizeV>, EIndexes...>;
+
+#ifndef NDEBUG
+namespace {
+using inplace_slot_list_iterator_check = inplace_slot_list<int, 10>;
+
+// NOTE: 実体化させることで型のテストを行いやすくしています。
+static_assert(std::is_invocable_v<decltype([]() {
+                 inplace_slot_list_iterator_check value;
+              })>,
+              "");
+
+static_assert(
+    std::bidirectional_iterator<inplace_slot_list_iterator_check::iterator<>>,
+    "");
+static_assert(std::bidirectional_iterator<
+                  inplace_slot_list_iterator_check::const_iterator<>>,
+              "");
+static_assert(std::bidirectional_iterator<
+                  inplace_slot_list_iterator_check::reverse_iterator<>>,
+              "");
+static_assert(std::bidirectional_iterator<
+                  inplace_slot_list_iterator_check::const_reverse_iterator<>>,
+              "");
+} // namespace
+#endif /*!defined(NDEBUG) */
 
 } // namespace maboroutu
