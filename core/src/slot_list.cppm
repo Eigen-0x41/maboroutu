@@ -152,7 +152,8 @@ class basic_slot_list {
    using node_manager_type =
        inode_manager<node_type,
                      typename ContainerMaker::template type<node_type>>;
-   using node_handler_type = node_manager_type::node_handler_type;
+   using node_handler_type =
+       node_manager_type::template node_handler_type<self_type>;
 
    node_manager_type _node_manager{};
    std::array<ilink, id::size()> _node_heads{};
@@ -182,7 +183,7 @@ class basic_slot_list {
 
    template <class LocEIndex>
    auto _get_node(size_type index) noexcept -> node_handler_type {
-      return _node_manager.get_node(
+      return _node_manager.template get_node<self_type>(
           &_node_heads[id::template value<LocEIndex>()], index);
    }
    template <class LocEIndex>
@@ -194,19 +195,20 @@ class basic_slot_list {
    // `position`の直前に値を構築して挿入する。確保できない場合は npos。
    template <class LocEIndex, class... LocArgs>
    auto _emplace_before(size_type position, LocArgs &&...args) -> LocEIndex {
-      auto target = _node_manager.allocate();
+      auto target = _node_manager.template allocate<self_type>();
       if (!target) [[unlikely]] {
          return static_cast<LocEIndex>(npos);
       }
 
       target->value().emplace(std::forward<LocArgs>(args)...);
 
-      [[maybe_unused]] auto unlink_status = _node_manager.unlinking(*target);
+      [[maybe_unused]] auto unlink_status =
+          _node_manager.template unlinking<self_type>(*target);
       assert(unlink_status != std::nullopt);
 
       auto position_handle = _get_node<LocEIndex>(position);
       [[maybe_unused]] bool link_status =
-          _node_manager.linking(position_handle, *target);
+          _node_manager.template linking<self_type>(position_handle, *target);
       assert(link_status);
 
       _sizes[id::template value<LocEIndex>()]++;
@@ -339,7 +341,7 @@ class basic_slot_list {
       assert(!target.is_npos());
 
       target.value().reset();
-      auto ret_value = _node_manager.unlinking(target);
+      auto ret_value = _node_manager.template unlinking<self_type>(target);
       assert(ret_value != std::nullopt);
       _node_deallocation(target);
 
@@ -363,9 +365,11 @@ class basic_slot_list {
       node_handler_type to_handle = _get_node(to_position);
       node_handler_type from_handle = _get_node(from_position);
 
-      auto unlink_status = _node_manager.unlinking(from_handle);
+      auto unlink_status =
+          _node_manager.template unlinking<self_type>(from_handle);
       assert(unlink_status != std::nullopt);
-      auto link_status = _node_manager.linking(to_handle, from_handle);
+      auto link_status =
+          _node_manager.template linking<self_type>(to_handle, from_handle);
       assert(link_status);
 
       _sizes[id::template value<ToEIndex>()]++;
