@@ -297,7 +297,7 @@ export template <inodeable T, class Container> class inode_manager {
 
    template <class Self>
    auto constexpr operator[](this Self &self, size_type position) noexcept
-       -> copy_const<Self, value_type> & {
+       -> copy_const_t<Self, value_type> & {
       assert(position < self._container.size());
       return self._container[position];
    }

@@ -65,7 +65,9 @@ class slot_list_iterator {
    ~slot_list_iterator() = default;
 
    auto operator++() noexcept -> slot_list_iterator & {
-      _index = _data->template _get_node<EIndex>(_index).next().get_index();
+      _index =
+          _data->_node_manager.next(_data->template _get_node<EIndex>(_index))
+              .get_index();
       return *this;
    }
    auto operator++(int) noexcept -> slot_list_iterator {
@@ -75,7 +77,9 @@ class slot_list_iterator {
    }
 
    auto operator--() noexcept -> slot_list_iterator & {
-      _index = _data->template _get_node<EIndex>(_index).prev().get_index();
+      _index =
+          _data->_node_manager.prev(_data->template _get_node<EIndex>(_index))
+              .get_index();
       return *this;
    }
    auto operator--(int) noexcept -> slot_list_iterator {
@@ -373,7 +377,7 @@ class basic_slot_list {
    // NOTE: access
    template <class Self>
    auto operator[](this Self &self, size_type position) noexcept
-       -> copy_const<Self, value_type> & {
+       -> copy_const_t<Self, value_type> & {
       auto &slot = self._node_manager[position].value;
       assert(slot);
       return *slot;
@@ -382,7 +386,7 @@ class basic_slot_list {
    template <class Self, class LocEIndex>
       requires std::is_enum_v<LocEIndex>
    auto operator[](this Self &self, LocEIndex position) noexcept
-       -> copy_const<Self, value_type> & {
+       -> copy_const_t<Self, value_type> & {
       return self[to_index(position)];
    }
 
