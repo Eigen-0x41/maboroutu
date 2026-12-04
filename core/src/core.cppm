@@ -93,6 +93,17 @@ export template <class... Args> struct local_typeid {
    }
 };
 
+// is_specialization_of
+export template <class T1, template <class...> class T2>
+struct is_specialization_of {};
+export template <template <class...> class T1, class... Args,
+                 template <class...> class T2>
+struct is_specialization_of<T1<Args...>, T2> {
+   static constexpr bool value = std::is_same_v<T1<Args...>, T2<Args...>>;
+};
+export template <class T1, template <class...> class T2>
+constexpr bool is_specialization_of_v = is_specialization_of<T1, T2>::value;
+
 export template <class EnumT, EnumT EnumV>
    requires std::is_enum_v<EnumT>
 struct in_place_tag {
