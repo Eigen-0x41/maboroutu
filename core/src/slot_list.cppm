@@ -8,7 +8,6 @@ module;
 #include <limits>
 #include <memory>
 #include <optional>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 export module maboroutu.slot_list;

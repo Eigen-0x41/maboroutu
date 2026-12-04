@@ -2,7 +2,6 @@ module;
 #include <array>
 #include <concepts>
 #include <optional>
-#include <utility>
 export module maboroutu.inode;
 import maboroutu.core;
 
@@ -28,7 +27,7 @@ concept inodeable = requires(T &value) {
    {
       value.link
    } -> std::same_as<
-       std::array<typename T::ilink_type, T::ilink_selector::size()> &>;
+       std::array<typename T::ilink_type, T::ilink_selector_type::size()> &>;
 };
 
 export template <class T, class... Containers> struct inode {
