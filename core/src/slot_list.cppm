@@ -65,7 +65,7 @@ class slot_list_iterator {
    ~slot_list_iterator() = default;
 
    auto operator++() noexcept -> slot_list_iterator & {
-      _index = _data->_container[_index].slot_list_link.next;
+      _index = _data->template _get_node<EIndex>(_index).next().get_index();
       return *this;
    }
    auto operator++(int) noexcept -> slot_list_iterator {
@@ -75,13 +75,7 @@ class slot_list_iterator {
    }
 
    auto operator--() noexcept -> slot_list_iterator & {
-      if (_index == DependT::npos) {
-         // end() からの後退: リストの末尾要素へ。
-         _index =
-             _data->_node_heads[DependT::id::template value<EIndex>()].prev;
-      } else {
-         _index = _data->_container[_index].slot_list_link.prev;
-      }
+      _index = _data->template _get_node<EIndex>(_index).prev().get_index();
       return *this;
    }
    auto operator--(int) noexcept -> slot_list_iterator {
@@ -91,7 +85,7 @@ class slot_list_iterator {
    }
 
    auto operator*() const noexcept -> reference {
-      auto &slot = _data->_container[_index].value;
+      auto &slot = _data->_node_manager[_index].value;
       assert(slot);
       return *slot;
    }

@@ -223,7 +223,7 @@ export template <inodeable T, class Container> class inode_manager {
       }
       for (size_type index = 0; index < count; index++) {
          // TODO: c++26/template for
-#pragma unroll value_type::ilink_selector::size()
+#pragma unroll value_type::ilink_selector_type::size()
          for (auto &link : _container[index].link) {
             link.next = (index + 1 < count) ? index + 1 : npos;
             link.prev = (index == 0) ? npos : index - 1;
@@ -231,7 +231,7 @@ export template <inodeable T, class Container> class inode_manager {
          _container[index].link[0].next =
              (index + 1 < count) ? index + 1 : npos;
          _container[index].link[0].prev = (index == 0) ? npos : index - 1;
-         _container[index].link[0].value.reset();
+         _container[index].value.reset();
       }
 
       _free_node_head.next = 0;
