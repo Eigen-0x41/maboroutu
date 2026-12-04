@@ -1,8 +1,10 @@
 module;
+#include <algorithm>
 #include <cassert>
 #include <concepts>
 #include <limits>
 #include <optional>
+#include <tuple>
 #include <type_traits>
 export module maboroutu.inode_manager;
 export import maboroutu.inode;
@@ -300,10 +302,8 @@ export template <inodeable T, class Container> class inode_manager {
       return self._container[position];
    }
 
-   auto operator=(inode_manager const &other)
-       -> inode_manager & = default;
-   auto operator=(inode_manager &&other)
-       -> inode_manager & = default;
+   auto operator=(inode_manager const &other) -> inode_manager & = default;
+   auto operator=(inode_manager &&other) -> inode_manager & = default;
 };
 
 } // namespace maboroutu

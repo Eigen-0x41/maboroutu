@@ -26,8 +26,8 @@ concept inodeable = requires(T &value) {
    requires is_specialization_of_v<typename T::ilink_selector, local_typeid>;
    {
       value.link
-   } -> std::same_as<
-       std::array<typename T::ilink, T::ilink_selector::size()> &>;
+   }
+   -> std::same_as<std::array<typename T::ilink, T::ilink_selector::size()> &>;
 };
 
 export template <class T, class... Containers> struct inode {
