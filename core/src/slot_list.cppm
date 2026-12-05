@@ -65,9 +65,10 @@ class slot_list_iterator {
    ~slot_list_iterator() = default;
 
    auto operator++() noexcept -> slot_list_iterator & {
-      _index =
-          _data->_node_manager.next(_data->template _get_node<EIndex>(_index))
-              .get_index();
+      _index = _data->_node_manager
+                   .template next<depend_type>(
+                       _data->template _get_node<depend_type>(_index))
+                   .get_index();
       return *this;
    }
    auto operator++(int) noexcept -> slot_list_iterator {
@@ -77,9 +78,10 @@ class slot_list_iterator {
    }
 
    auto operator--() noexcept -> slot_list_iterator & {
-      _index =
-          _data->_node_manager.prev(_data->template _get_node<EIndex>(_index))
-              .get_index();
+      _index = _data->_node_manager
+                   .template prev<depend_type>(
+                       _data->template _get_node<depend_type>(_index))
+                   .get_index();
       return *this;
    }
    auto operator--(int) noexcept -> slot_list_iterator {
