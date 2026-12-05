@@ -65,10 +65,11 @@ class slot_list_iterator {
    ~slot_list_iterator() = default;
 
    auto operator++() noexcept -> slot_list_iterator & {
-      _index = _data->_node_manager
-                   .template next<depend_type>(
-                       _data->template _get_node<depend_type>(_index))
-                   .get_index();
+      _index =
+          _data->_node_manager[_index]
+              .link[depend_type::node_type::ilink_selector_type::template value<
+                  DependT>()]
+              .next;
       return *this;
    }
    auto operator++(int) noexcept -> slot_list_iterator {
@@ -78,10 +79,14 @@ class slot_list_iterator {
    }
 
    auto operator--() noexcept -> slot_list_iterator & {
-      _index = _data->_node_manager
-                   .template prev<depend_type>(
-                       _data->template _get_node<depend_type>(_index))
-                   .get_index();
+      if (_index == DependT::npos) [[unlikely]] {
+         _index = _data->template _get_back_index<EIndex>();
+      } else {
+         _index = _data->_node_manager[_index]
+                      .link[depend_type::node_type::ilink_selector_type::
+                                template value<DependT>()]
+                      .prev;
+      }
       return *this;
    }
    auto operator--(int) noexcept -> slot_list_iterator {
@@ -147,19 +152,18 @@ class basic_slot_list {
 
    template <class, class, class, bool> friend class slot_list_iterator;
 
-   enum class erased_eindex : size_type {};
-   using id = local_typeid<default_eindex, Args..., erased_eindex>;
+   using id = local_typeid<default_eindex, Args...>;
 
    using node_type = inode<T, self_type>;
    using node_manager_type =
-       inode_manager<node_type,
+       inode_manager<self_type, node_type,
                      typename ContainerMaker::template type<node_type>>;
    using node_handler_type =
        node_manager_type::template node_handler_type<self_type>;
 
    node_manager_type _node_manager{};
    std::array<ilink, id::size()> _node_heads{};
-   std::array<size_type, id::size() - 1> _sizes{};
+   std::array<size_type, id::size()> _sizes{};
    size_type _size{};
    /*--:  *IMPLIMENT_FIELD*/
 
@@ -197,12 +201,12 @@ class basic_slot_list {
    // `position`の直前に値を構築して挿入する。確保できない場合は npos。
    template <class LocEIndex, class... LocArgs>
    auto _emplace_before(size_type position, LocArgs &&...args) -> LocEIndex {
-      auto target = _node_manager.template allocate<self_type>();
+      auto target = _node_manager.allocate();
       if (!target) [[unlikely]] {
          return static_cast<LocEIndex>(npos);
       }
 
-      target->value().emplace(std::forward<LocArgs>(args)...);
+      target->value().value.emplace(std::forward<LocArgs>(args)...);
 
       [[maybe_unused]] auto unlink_status =
           _node_manager.template unlinking<self_type>(*target);
@@ -221,7 +225,12 @@ class basic_slot_list {
 
  protected:
  public:
-   basic_slot_list() = default;
+   basic_slot_list() {
+      _node_heads.fill(ilink{
+          .next = npos,
+          .prev = npos,
+      });
+   }
    basic_slot_list(basic_slot_list const &) = default;
    basic_slot_list(basic_slot_list &&) = default;
    ~basic_slot_list() = default;
@@ -342,10 +351,10 @@ class basic_slot_list {
       auto target = _get_node(position);
       assert(!target.is_npos());
 
-      target.value().reset();
+      target.value().value.reset();
       auto ret_value = _node_manager.template unlinking<self_type>(target);
       assert(ret_value != std::nullopt);
-      _node_deallocation(target);
+      _node_manager.deallocate(target);
 
       _sizes[id::template value<LocEIndex>()]--;
       _size--;
@@ -355,6 +364,10 @@ class basic_slot_list {
    // NOTE: 全てのリストを空にする。
    auto clear() noexcept -> void {
       _node_manager.all_deallocate();
+      _node_heads.fill(ilink{
+          .next = npos,
+          .prev = npos,
+      });
 
       _sizes.fill(0);
       _size = 0;

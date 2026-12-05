@@ -21,21 +21,23 @@ export template <class T>
 concept inodeable = requires(T &value) {
    typename T::ilink_type;
    typename T::ilink_selector_type;
+   typename T::ilink_array_type;
 
    requires is_specialization_of_v<typename T::ilink_selector_type,
                                    local_typeid>;
-   {
-      value.link
-   } -> std::same_as<
-       std::array<typename T::ilink_type, T::ilink_selector_type::size()> &>;
+   requires std::same_as<
+       typename T::ilink_array_type,
+       std::array<typename T::ilink_type, T::ilink_selector_type::size()>>;
+   { value.link } -> std::same_as<typename T::ilink_array_type &>;
 };
 
 export template <class T, class... Containers> struct inode {
    using ilink_type = ilink;
    using ilink_selector_type = local_typeid<Containers...>;
+   using ilink_array_type = std::array<ilink, ilink_selector_type::size()>;
 
    std::optional<T> value;
-   std::array<ilink, ilink_selector_type::size()> link;
+   ilink_array_type link;
 };
 
 } // namespace maboroutu

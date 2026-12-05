@@ -32,7 +32,7 @@ concept has_shrink_to_fit =
 
 template <class Depend, class Ch> class inode_handler {
  public: /*STRUCT_FIELD*/
-   using index_type = typename Depend::size_type;
+   using size_type = typename Depend::size_type;
    using ilink_type = typename Depend::ilink_type;
    using value_type = typename Depend::value_type;
    using container_type = typename Depend::container_type;
@@ -42,12 +42,12 @@ template <class Depend, class Ch> class inode_handler {
    using depend_type = Depend;
    using self_type = inode_handler;
 
-   static constexpr index_type ilink_ch =
-       value_type::ilink_selector_type::template value<Ch>;
+   static constexpr size_type ilink_ch =
+       value_type::ilink_selector_type::template value<Ch>();
 
    /*--:  *IMPLIMENT_FIELD*/
    ilink_type *_head_link;
-   index_type _index;
+   size_type _index;
    value_type *_node;
    ilink_type *_link;
 
@@ -60,7 +60,7 @@ template <class Depend, class Ch> class inode_handler {
       // NOTE: Debug時のみかつconstruct度に処理されるため
       //       Test時の高速化を目的に多めに展開する。
 #pragma unroll 8
-      for (index_type current = _head_link->next; current != depend_type::npos;
+      for (size_type current = _head_link->next; current != depend_type::npos;
            current = container[current].link[ilink_ch].next) {
          if (current == _index) {
             return true;
@@ -76,7 +76,7 @@ template <class Depend, class Ch> class inode_handler {
    inode_handler(inode_handler const &) = default;
    inode_handler(inode_handler &&) = default;
    inode_handler(container_type &container, ilink_type *head_link,
-                 index_type index) noexcept
+                 size_type index) noexcept
        : _head_link(head_link), _index(index),
          _node((index == depend_type::npos) ? nullptr : &container[index]),
          _link((_node == nullptr) ? head_link : &_node->link[ilink_ch]) {
@@ -97,14 +97,14 @@ template <class Depend, class Ch> class inode_handler {
       return inode_handler(container, self._head_link, self._link->prev);
    }
 
-   [[nodiscard]] constexpr auto get_index() const noexcept -> index_type {
+   [[nodiscard]] constexpr auto get_index() const noexcept -> size_type {
       return _index;
    }
 
    template <class Self>
    constexpr auto value(this Self &self) noexcept -> value_type & {
       assert(self._node != nullptr);
-      return self._node->value;
+      return *self._node;
    }
 
    [[nodiscard]] constexpr auto is_npos() const noexcept -> bool {
@@ -118,7 +118,7 @@ template <class Depend, class Ch> class inode_handler {
    template <class Self>
    [[nodiscard]] constexpr auto unlinking(this Self &self,
                                           container_type &container) noexcept
-       -> std::optional<index_type> {
+       -> std::optional<size_type> {
       if (!self.is_linked() || self.is_npos()) [[unlikely]] {
          return std::nullopt;
       }
@@ -165,14 +165,15 @@ template <class Depend, class Ch> class inode_handler {
 };
 
 // [[inode_manager]]
-export template <inodeable T, class Container> class inode_manager {
+export template <class MainCh, inodeable T, class Container>
+class inode_manager {
  public: /*STRUCT_FIELD*/
    using value_type = T;
    using container_type = Container;
 
    using ilink_type = T::ilink_type;
    using size_type = std::size_t;
-   template <class Ch>
+   template <class Ch = MainCh>
    using node_handler_type = inode_handler<inode_manager, Ch>;
 
    static constexpr size_type npos = -1;
@@ -182,7 +183,10 @@ export template <inodeable T, class Container> class inode_manager {
    using self_type = inode_manager;
 
    container_type _container{};
-   ilink_type _free_node_head{};
+   ilink_type _free_node_head{
+       .next = npos,
+       .prev = npos,
+   };
 
    /*--:  *IMPLIMENT_FIELD*/
  protected:
@@ -194,37 +198,38 @@ export template <inodeable T, class Container> class inode_manager {
 
    [[nodiscard]] constexpr auto max_size() const noexcept -> size_type {
       constexpr size_type limit = std::numeric_limits<size_type>::max() - 1;
-      if constexpr (requires { std::tuple_size_v<container_type>; }) {
+      if constexpr (requires(std::tuple_size<container_type> value) {
+                       value.value;
+                    }) {
          return std::min(limit, std::tuple_size_v<container_type>);
       } else {
          return limit;
       }
    }
 
-   template <class Ch>
+   template <class Ch = MainCh>
    constexpr auto get_node(ilink_type *link, size_type index) noexcept
        -> node_handler_type<Ch> {
-      return node_handler_type<Ch>(_container, *link, index);
+      return node_handler_type<Ch>(_container, link, index);
    }
-   template <class Ch>
+   template <class Ch = MainCh>
    constexpr auto next(node_handler_type<Ch> &value) noexcept
        -> node_handler_type<Ch> {
       return value.next(_container);
    }
-   template <class Ch>
+   template <class Ch = MainCh>
    constexpr auto prev(node_handler_type<Ch> &value) noexcept
        -> node_handler_type<Ch> {
       return value.prev(_container);
    }
-   template <class Ch>
+   template <class Ch = MainCh>
    constexpr auto linking(node_handler_type<Ch> &position,
-                          node_handler_type<Ch> &value) noexcept
-       -> node_handler_type<Ch> {
+                          node_handler_type<Ch> &value) noexcept -> bool {
       return position.linking(_container, value);
    }
-   template <class Ch>
+   template <class Ch = MainCh>
    constexpr auto unlinking(node_handler_type<Ch> &value) noexcept
-       -> node_handler_type<Ch> {
+       -> std::optional<size_type> {
       return value.unlinking(_container);
    }
 
@@ -235,11 +240,10 @@ export template <inodeable T, class Container> class inode_manager {
       }
       for (size_type index = 0; index < count; index++) {
          // TODO: c++26/template for
-#pragma unroll value_type::ilink_selector_type::size()
-         for (auto &link : _container[index].link) {
-            link.next = (index + 1 < count) ? index + 1 : npos;
-            link.prev = (index == 0) ? npos : index - 1;
-         }
+         _container[index].link.fill(ilink_type{
+             .next = npos,
+             .prev = npos,
+         });
          _container[index].link[0].next =
              (index + 1 < count) ? index + 1 : npos;
          _container[index].link[0].prev = (index == 0) ? npos : index - 1;
@@ -250,10 +254,9 @@ export template <inodeable T, class Container> class inode_manager {
       _free_node_head.prev = count - 1;
    }
 
-   template <class Ch>
    auto allocate() noexcept(!has_push_back<container_type>)
-       -> std::optional<node_handler_type<Ch>> {
-      auto target = get_node(&_free_node_head, _free_node_head.next);
+       -> std::optional<node_handler_type<MainCh>> {
+      auto target = get_node<MainCh>(&_free_node_head, _free_node_head.next);
       if (!target.is_npos()) [[likely]] {
          return target;
       }
@@ -261,23 +264,29 @@ export template <inodeable T, class Container> class inode_manager {
       if constexpr (has_push_back<container_type>) {
          _container.push_back({
              .value = std::nullopt,
-             .link{},
+             .link =
+                 []() consteval {
+                    typename value_type::ilink_array_type ret_value{};
+                    ret_value.fill(ilink_type{
+                        .next = npos,
+                        .prev = npos,
+                    });
+                    return ret_value;
+                 }(),
          });
 
-         auto fresh = get_node(nullptr, _container.size() - 1);
-         fresh.value().link.fill(npos);
+         auto fresh = get_node<MainCh>(nullptr, _container.size() - 1);
          deallocate(fresh);
          return fresh;
       }
       return std::nullopt;
    }
 
-   template <class Ch>
-   auto deallocate(node_handler_type<Ch> &position) noexcept -> void {
-      assert(!position.value());
-      auto end_handle = get_node(&_free_node_head, npos);
+   auto deallocate(node_handler_type<MainCh> &position) noexcept -> void {
+      assert(!position.value().value);
+      auto end_handle = get_node<MainCh>(&_free_node_head, npos);
 
-      [[maybe_unused]] bool status = end_handle.linking(_container, position);
+      [[maybe_unused]] bool status = linking<MainCh>(end_handle, position);
       assert(status);
    }
 
@@ -287,10 +296,10 @@ export template <inodeable T, class Container> class inode_manager {
       size_type target_count = 0;
 #pragma unroll 2
       for (size_type index = _container.size(); index > 0; index--) {
-         auto node = get_node(&_free_node_head, index - 1);
-         if (node.value()) {
+         if (_container[index].value) [[unlikely]] {
             break;
          }
+         auto node = get_node<MainCh>(&_free_node_head, index - 1);
          [[maybe_unused]] bool status = node.unlinking(_container);
          assert(status);
          target_count++;
