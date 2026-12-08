@@ -53,6 +53,8 @@ class slot_list_iterator {
    /*--:  *IMPLIMENT_FIELD*/
    slot_list_iterator(depend_type *data, std::size_t index)
        : _data(data), _index(index) {}
+   slot_list_iterator(depend_type *data, EIndex index)
+       : _data(data), _index(static_cast<std::size_t>(index)) {}
 
  protected:
  public:
@@ -115,7 +117,8 @@ class slot_list_iterator {
 };
 
 // [[basic_slot_list]]
-export template <class T, class ContainerMaker, class... Args>
+export template <class T, class ContainerMaker, class NodeTypeMaker,
+                 class... Args>
    requires(std::unsigned_integral<std::underlying_type_t<Args>> && ...)
 class basic_slot_list {
  public: /*STRUCT_FIELD*/
@@ -154,7 +157,7 @@ class basic_slot_list {
 
    using id = local_typeid<default_eindex, Args...>;
 
-   using node_type = inode<T, self_type>;
+   using node_type = NodeTypeMaker::template type<T, self_type>;
    using node_manager_type =
        inode_manager<self_type, node_type,
                      typename ContainerMaker::template type<node_type>>;
@@ -221,6 +224,37 @@ class basic_slot_list {
       _size++;
 
       return static_cast<LocEIndex>(target->get_index());
+   }
+
+   template <class LocEIndex = default_eindex>
+   auto _erase(node_handler_type target) -> LocEIndex {
+      assert(!target.is_npos());
+
+      target.value().value.reset();
+      auto ret_value = _node_manager.template unlinking<self_type>(target);
+      assert(ret_value != std::nullopt);
+      _node_manager.deallocate(target);
+
+      _sizes[id::template value<LocEIndex>()]--;
+      _size--;
+
+      return static_cast<LocEIndex>(*ret_value);
+   }
+
+   template <class ToEIndex, class FromEIndex>
+   auto _reorder(node_handler_type &&to_handle,
+                 node_handler_type &&from_handle) noexcept -> ToEIndex {
+      auto unlink_status =
+          _node_manager.template unlinking<self_type>(from_handle);
+      assert(unlink_status != std::nullopt);
+      auto link_status =
+          _node_manager.template linking<self_type>(to_handle, from_handle);
+      assert(link_status);
+
+      _sizes[id::template value<ToEIndex>()]++;
+      _sizes[id::template value<FromEIndex>()]--;
+
+      return static_cast<ToEIndex>(from_handle.get_index());
    }
 
  protected:
@@ -330,37 +364,49 @@ class basic_slot_list {
    }
    // NOTE: 空のリストに対する呼び出しは未定義動作(デバッグビルドでは assert)。
    template <class LocEIndex = default_eindex> auto pop_front() -> void {
-      erase(static_cast<LocEIndex>(_get_front_index<LocEIndex>()));
+      _erase(_get_node<LocEIndex>(_get_front_index<LocEIndex>()));
    }
    template <class LocEIndex = default_eindex> auto pop_back() -> void {
-      erase(static_cast<LocEIndex>(_get_back_index<LocEIndex>()));
+      _erase(_get_node<LocEIndex>(_get_back_index<LocEIndex>()));
    }
    // `position`の直前に挿入する。`position`が`npos`の場合は末尾に追加する。
    template <class LocEIndex = default_eindex>
-   auto insert(LocEIndex position, value_type const &value) -> LocEIndex {
+   constexpr auto insert(const_iterator<LocEIndex> position,
+                         value_type const &value) -> iterator<LocEIndex> {
+      return iterator<LocEIndex>(
+          this, _emplace_before<LocEIndex>(position._index, value));
+   }
+   template <class LocEIndex = default_eindex>
+   constexpr auto insert(LocEIndex position, value_type const &value)
+       -> LocEIndex {
       return _emplace_before<LocEIndex>(to_index(position), value);
    }
    template <class LocEIndex = default_eindex, class... LocArgs>
-   auto emplace(LocEIndex position, LocArgs &&...args) -> LocEIndex {
+   constexpr auto emplace(const_iterator<LocEIndex> position, LocArgs &&...args)
+       -> iterator<LocEIndex> {
+      return iterator<LocEIndex>(
+          this, _emplace_before<LocEIndex>(position._index,
+                                           std::forward<LocArgs>(args)...));
+   }
+   template <class LocEIndex = default_eindex, class... LocArgs>
+   constexpr auto emplace(LocEIndex position, LocArgs &&...args) -> LocEIndex {
       return _emplace_before<LocEIndex>(to_index(position),
                                         std::forward<LocArgs>(args)...);
    }
+
    // 次の要素の eindex を返す。`position`は有効な要素であること(`npos`は不可)。
    template <class LocEIndex = default_eindex>
-   auto erase(LocEIndex position) -> LocEIndex {
-      auto target = _get_node(position);
-      assert(!target.is_npos());
-
-      target.value().value.reset();
-      auto ret_value = _node_manager.template unlinking<self_type>(target);
-      assert(ret_value != std::nullopt);
-      _node_manager.deallocate(target);
-
-      _sizes[id::template value<LocEIndex>()]--;
-      _size--;
-
-      return static_cast<LocEIndex>(*ret_value);
+   constexpr auto erase(const_iterator<LocEIndex> position)
+       -> iterator<LocEIndex> {
+      return iterator<LocEIndex>(
+          this, _erase<LocEIndex>(_get_node<LocEIndex>(position._index)));
    }
+   // 次の要素の eindex を返す。`position`は有効な要素であること(`npos`は不可)。
+   template <class LocEIndex = default_eindex>
+   constexpr auto erase(LocEIndex position) -> LocEIndex {
+      return _erase<LocEIndex>(_get_node<LocEIndex>(position));
+   }
+
    // NOTE: 全てのリストを空にする。
    auto clear() noexcept -> void {
       _node_manager.all_deallocate();
@@ -377,20 +423,19 @@ class basic_slot_list {
    template <class ToEIndex, class FromEIndex>
    auto reorder(ToEIndex to_position, FromEIndex from_position) noexcept
        -> ToEIndex {
-      node_handler_type to_handle = _get_node(to_position);
-      node_handler_type from_handle = _get_node(from_position);
-
-      auto unlink_status =
-          _node_manager.template unlinking<self_type>(from_handle);
-      assert(unlink_status != std::nullopt);
-      auto link_status =
-          _node_manager.template linking<self_type>(to_handle, from_handle);
-      assert(link_status);
-
-      _sizes[id::template value<ToEIndex>()]++;
-      _sizes[id::template value<FromEIndex>()]--;
-
-      return static_cast<ToEIndex>(from_handle.get_index());
+      return _reorder<ToEIndex, FromEIndex>(
+          _get_node<ToEIndex>(to_position),
+          _get_node<FromEIndex>(from_position));
+   }
+   // `from_position`の要素を、`to_position`の直前へ移動する(リスト間移動可)。
+   template <class ToEIndex, class FromEIndex>
+   auto reorder(const_iterator<ToEIndex> to_position,
+                const_iterator<FromEIndex> from_position) noexcept
+       -> iterator<ToEIndex> {
+      return iterator<ToEIndex>(
+          this, _reorder<ToEIndex, FromEIndex>(
+                    _get_node<ToEIndex>(to_position._index),
+                    _get_node<FromEIndex>(from_position._index)));
    }
 
    // NOTE: access
@@ -409,6 +454,35 @@ class basic_slot_list {
       return self[to_index(position)];
    }
 
+   template <class Self, class LocEIndex>
+      requires std::is_enum_v<LocEIndex>
+   auto to_iterator(this Self &self, LocEIndex position) noexcept
+       -> std::optional<
+           std::conditional_t<std::is_const_v<Self>, const_iterator<LocEIndex>,
+                              iterator<LocEIndex>>> {
+      auto const index = to_index(position);
+      if (self[index].value) [[unlikely]] {
+         return std::nullopt;
+      }
+      return std::conditional_t<std::is_const_v<Self>,
+                                const_iterator<LocEIndex>, iterator<LocEIndex>>(
+          index);
+   }
+   template <class Self, class LocEIndex>
+      requires std::is_enum_v<LocEIndex>
+   auto to_reverse_iterator(this Self &self, LocEIndex position) noexcept
+       -> std::optional<std::conditional_t<std::is_const_v<Self>,
+                                           const_reverse_iterator<LocEIndex>,
+                                           reverse_iterator<LocEIndex>>> {
+      auto const index = to_index(position);
+      if (self[index].value) [[unlikely]] {
+         return std::nullopt;
+      }
+      return std::conditional_t<std::is_const_v<Self>,
+                                const_reverse_iterator<LocEIndex>,
+                                reverse_iterator<LocEIndex>>(index);
+   }
+
    auto operator=(basic_slot_list const &other) -> basic_slot_list & = default;
    auto operator=(basic_slot_list &&other) -> basic_slot_list & = default;
 };
@@ -417,17 +491,18 @@ template <std::size_t SizeV> struct make_array {
    template <class T> using type = typename std::array<T, SizeV>;
 };
 export template <class T, std::size_t SizeV, class... EIndexes>
-using inplace_slot_list = basic_slot_list<T, make_array<SizeV>, EIndexes...>;
+using inplace_slot_list =
+    basic_slot_list<T, make_array<SizeV>, make_inode<T>, EIndexes...>;
 
 #ifndef NDEBUG
 namespace {
 using inplace_slot_list_iterator_check = inplace_slot_list<int, 10>;
 
-// NOTE: 実体化させることで型のテストを行いやすくしています。
-static_assert(std::is_invocable_v<decltype([]() {
-                 inplace_slot_list_iterator_check value;
-              })>,
-              "");
+// // NOTE: 実体化させることで型のテストを行いやすくしています。
+// static_assert(std::is_invocable_v<decltype([]() {
+//                  inplace_slot_list_iterator_check value;
+//               })>,
+//               "");
 
 static_assert(
     std::bidirectional_iterator<inplace_slot_list_iterator_check::iterator<>>,

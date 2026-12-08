@@ -40,4 +40,9 @@ export template <class T, class... Containers> struct inode {
    ilink_array_type link;
 };
 
+export template <class... AddChs> struct make_inode {
+   template <class T, class Ch> using type = inode<T, Ch, AddChs...>;
+   template <class Ch> using chain = make_inode<AddChs..., Ch>;
+};
+
 } // namespace maboroutu

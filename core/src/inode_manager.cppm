@@ -183,10 +183,7 @@ class inode_manager {
    using self_type = inode_manager;
 
    container_type _container{};
-   ilink_type _free_node_head{
-       .next = npos,
-       .prev = npos,
-   };
+   ilink_type _free_node_head;
 
    /*--:  *IMPLIMENT_FIELD*/
  protected:
@@ -235,7 +232,9 @@ class inode_manager {
 
    auto all_deallocate() noexcept -> void {
       size_type const count = _container.size();
-      if (count == 0) {
+      if (count == 0) [[unlikely]] {
+         _free_node_head.next = npos;
+         _free_node_head.prev = npos;
          return;
       }
       for (size_type index = 0; index < count; index++) {
